@@ -362,16 +362,19 @@ decisions that most shape the result, each explained in the sections below:
 - **No timeouts while debugging locally.** A breakpoint stops the code but not the clock.
   When the code resumes, a timeout that was running counts the whole pause as waiting time
   and fires at once, so the attempt is retried or the request fails as a 503. So when the
-  service runs in Development with a debugger attached, `Program.cs` turns off the handler's
+  service is started in Development under a debugger, `Program.cs` turns off the handler's
   two timeouts and `HttpClient`'s, and logs a warning at startup saying so. Retries,
-  `Retry-After` and the backoff are unchanged.
-  - **Why a timeout generator.** Polly applies no timeout when the generator returns
+  `Retry-After` and the backoff are unchanged. The check runs once, at startup, so attaching
+  a debugger to a service that is already running leaves the timeouts on.
+  - **How.** Polly applies no timeout when a timeout generator returns
     `Timeout.InfiniteTimeSpan`. The `Timeout` setting itself cannot be turned off: it is
-    capped at a day, and the circuit breaker's window must be at least double the attempt
-    timeout. A window that long could collect the 100 requests the breaker needs, and every
-    full fetch has one 429 in about 8 requests, above the breaker's 10% limit.
+    capped at a day, and a longer attempt timeout forces a longer circuit-breaker window,
+    which a long debugging session could trip.
   - **Why only in Development.** The tests run in the "Testing" environment, so debugging a
     test keeps the timeouts it relies on, such as a 100-millisecond attempt timeout.
+  - **Checked by hand, not by a test**, because a test cannot attach a debugger. With the
+    check forced on, a response that took 35 seconds arrived on the first attempt. With it
+    forced off, the same request failed at the 30-second total timeout.
 
 ### Platform, configuration and logging
 
