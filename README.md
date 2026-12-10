@@ -158,42 +158,46 @@ reporting a problem.
 ```mermaid
 flowchart LR
     caller([Caller]) -- "GET /api/inventory/summary" --> controller[InventoryController]
-    controller --> service[InventorySummaryService]
-    service -- "step 1: fetch" --> client[InventoryApiClient]
+    controller -- "step 1: fetch the Dataset" --> client[InventoryApiClient]
     client -- "HttpClient with the<br/>standard resilience handler" --> api[(Inventory API)]
-    service -- "step 2: validate" --> validator[DatasetValidator]
-    service -- "step 3: aggregate" --> aggregator[InventoryAggregator]
+    client -- "checks the pages" --> validator[DatasetValidator]
+    controller -- "step 2: aggregate" --> aggregator[InventoryAggregator]
     aggregator --> normalizer[CategoryNormalizer]
-    service -. "any failure" .-> handler[ProblemDetailsExceptionHandler]
+    controller -. "any failure" .-> handler[ProblemDetailsExceptionHandler]
     handler -. "503 / 502 / 500" .-> caller
 ```
 
-A request runs three steps in order, and each step is one class:
+The controller's one action runs two steps in order:
 
-1. **Fetch.** `InventoryApiClient`, behind the `IInventoryApiClient` interface, is the only
-   code that knows HTTP exists. It requests pages one after another, from page 1 up to the
-   page count that page 1 reports. It uses a named `HttpClient` from `IHttpClientFactory`,
-   with Microsoft's standard resilience handler. When a request fails (an error status, a
-   connection failure, a timeout or an unreadable response), the client throws one of two
-   exceptions: `InventoryApiUnavailableException` or `InvalidDatasetException`.
-2. **Validate.** `DatasetValidator` is a plain class with no HTTP. It checks that the
-   pages make a complete, consistent Dataset and removes Repeated Records. It returns the
-   unique records, or throws `InvalidDatasetException`.
-3. **Aggregate.** `InventoryAggregator`, with `CategoryNormalizer`, is a plain class with
+1. **Fetch the Dataset.** `InventoryApiClient.FetchDatasetAsync` is the only code that
+   knows HTTP exists. The client is a typed `HttpClient` client, with Microsoft's standard
+   resilience handler. It requests pages one after another, from page 1 up to the page count
+   that page 1 reports. Then it hands the pages to `DatasetValidator`, logs the fetch, and
+   returns the unique records. When a request fails (an error status, a connection failure,
+   a timeout or an unreadable response), the client throws one of two exceptions:
+   `InventoryApiUnavailableException` or `InvalidDatasetException`.
+
+   `DatasetValidator` is a static class with no HTTP. It checks that the pages make a
+   complete, consistent Dataset and removes Repeated Records. It returns the unique records,
+   or throws `InvalidDatasetException`.
+2. **Aggregate.** `InventoryAggregator`, with `CategoryNormalizer`, is a static class with
    no HTTP. It turns records into Category Summaries.
 
-`InventorySummaryService` runs the steps and logs the fetch, and the controller calls only
-the service. `ProblemDetailsExceptionHandler` is the one place a failure becomes a
-response. It maps the two exceptions to 503 and 502, maps everything else to 500, and logs
-each failure once. All services are registered with dependency injection and hold no state.
+`ProblemDetailsExceptionHandler` is the one place a failure becomes a response. It maps the
+two exceptions to 503 and 502, maps everything else to 500, and logs each failure once.
+Nothing holds state between requests.
 
 **Why split it here.** The assignment asks for API communication to be kept apart from
-business logic, so the aggregation can be tested without HTTP. Checking the Dataset is kept
-apart from aggregating it too, because the two change for different reasons. A change in how
-the Inventory API behaves lands in the client or the validator, while a new business rule
-lands in the aggregator. Each of these classes can be tested with hand-built input, and the
-interface around the client is where a cache would go. Failures travel as two exception
-types to one handler, so no other code catches and translates errors.
+business logic, so the aggregation can be tested without HTTP. Everything about how the
+Inventory API behaves sits behind one call: paging, retries, strict reading and the Dataset
+checks. So a change in the Inventory API lands in the client or the validator, while a new
+business rule lands in the aggregator. Checking the Dataset is still its own class, apart
+from fetching it, so each check can be tested with hand-built pages. The aggregator is tested
+with hand-built records, and the client through a real `HttpClient` over a fake Inventory
+API. There is no interface in front of the client, because the tests replace the network
+under the `HttpClient`, not the client itself: an interface would have one implementation
+and nothing to swap. Failures travel as two exception types to one handler, so no other
+code catches and translates errors.
 
 ## Decisions and assumptions
 
@@ -399,8 +403,10 @@ decisions that most shape the result, each explained in the sections below:
 
 - **No caching, so every call takes about 10 seconds.** Each call to the endpoint does a
   full fetch: 7 pages plus one retry after the 429, about 8 requests in all. The brief says
-  the Dataset is static, so caching it with an expiry behind `IInventoryApiClient` would make
-  repeat calls instant. This is the first thing I would add.
+  the Dataset is static, so caching the result of `FetchDatasetAsync` with an expiry would
+  make repeat calls instant. A new client is created for each request, so the cache has to
+  live outside it, in a service that lasts as long as the app. This is the first thing I
+  would add.
 - **Simultaneous calls share the Inventory API's rate limit.** The limit is 5 requests per
   10 seconds per API key, and every call does its own full fetch. So calls made at the same
   time slow each other down, and enough of them would use up their retries and fail with
