@@ -9,7 +9,7 @@ builder.Services.AddOptions<InventoryApiOptions>()
     .ValidateDataAnnotations()
     .ValidateOnStart();
 
-builder.Services.AddHttpClient(InventoryApiClient.HttpClientName, (services, httpClient) =>
+builder.Services.AddHttpClient<InventoryApiClient>((services, httpClient) =>
 {
     var options = services.GetRequiredService<IOptions<InventoryApiOptions>>().Value;
     httpClient.BaseAddress = new Uri(options.BaseUrl);
@@ -26,8 +26,6 @@ builder.Services.Configure<TelemetryOptions>(telemetry =>
         arguments.Event.Severity > ResilienceEventSeverity.Warning
             ? ResilienceEventSeverity.Warning
             : arguments.Event.Severity);
-builder.Services.AddSingleton<IInventoryApiClient, InventoryApiClient>();
-builder.Services.AddSingleton<InventorySummaryService>();
 
 builder.Services.AddControllers();
 builder.Services.AddExceptionHandler<ProblemDetailsExceptionHandler>();

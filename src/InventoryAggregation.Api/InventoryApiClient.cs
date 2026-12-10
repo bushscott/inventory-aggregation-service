@@ -8,17 +8,15 @@ using Polly.Timeout;
 namespace InventoryAggregation.Api;
 
 /// <summary>
-/// Calls the Inventory API with the named <see cref="HttpClient"/> set up in Program.cs, which
-/// carries the base URL and the API key header.
+/// Reads the Dataset from the Inventory API. The only part of the service that knows about HTTP.
+/// It is a typed client: the <see cref="HttpClient"/> it is given is set up in Program.cs, with
+/// the base URL, the API key header and the resilience handler.
 /// </summary>
 public sealed class InventoryApiClient(
-    IHttpClientFactory httpClientFactory,
+    HttpClient httpClient,
     IOptions<InventoryApiOptions> options,
-    ILogger<InventoryApiClient> logger) : IInventoryApiClient
+    ILogger<InventoryApiClient> logger)
 {
-    /// <summary>The name of the <see cref="HttpClient"/> configured for the Inventory API.</summary>
-    public const string HttpClientName = "InventoryApi";
-
     /// <summary>
     /// The usual web JSON settings, made strict so a malformed response fails instead of being
     /// read as something plausible.
@@ -32,6 +30,11 @@ public sealed class InventoryApiClient(
         RespectRequiredConstructorParameters = true,
     };
 
+    /// <summary>
+    /// Fetches the Dataset: every page, checked by <see cref="DatasetValidator"/>. Returns the
+    /// unique records in the order they arrived. Any page that fails, or any failed check, fails
+    /// the whole fetch.
+    /// </summary>
     public async Task<IReadOnlyList<InventoryRecord>> FetchDatasetAsync(CancellationToken cancellationToken)
     {
         // Read once, so the pages are requested and validated with the same page size.
@@ -59,15 +62,13 @@ public sealed class InventoryApiClient(
     /// </summary>
     private async Task<IReadOnlyList<InventoryPage>> FetchAllPagesAsync(int pageSize, CancellationToken cancellationToken)
     {
-        var httpClient = httpClientFactory.CreateClient(HttpClientName);
-
         // Page 1 says how many pages there are. The rest follow one at a time; the resilience
         // handler waits out the rate limit when the requests exceed it.
-        var firstPage = await FetchPageAsync(httpClient, pageNumber: 1, pageSize, cancellationToken);
+        var firstPage = await FetchPageAsync(pageNumber: 1, pageSize, cancellationToken);
         var pages = new List<InventoryPage> { firstPage };
         for (var pageNumber = 2; pageNumber <= firstPage.TotalPages; pageNumber++)
         {
-            pages.Add(await FetchPageAsync(httpClient, pageNumber, pageSize, cancellationToken));
+            pages.Add(await FetchPageAsync(pageNumber, pageSize, cancellationToken));
         }
 
         return pages;
@@ -77,8 +78,7 @@ public sealed class InventoryApiClient(
     /// Fetches one page. Every way the request can fail becomes one of our two exceptions, with
     /// the lower-level exception kept as the inner exception.
     /// </summary>
-    private static async Task<InventoryPage> FetchPageAsync(
-        HttpClient httpClient, int pageNumber, int pageSize, CancellationToken cancellationToken)
+    private async Task<InventoryPage> FetchPageAsync(int pageNumber, int pageSize, CancellationToken cancellationToken)
     {
         InventoryPage? page;
         try

@@ -66,7 +66,7 @@ internal static class TestApp
             if (inventoryApi is not null)
             {
                 builder.ConfigureTestServices(services =>
-                    services.AddHttpClient(InventoryApiClient.HttpClientName)
+                    services.AddHttpClient<InventoryApiClient>()
                         .ConfigurePrimaryHttpMessageHandler(() => inventoryApi));
             }
 
@@ -78,5 +78,5 @@ internal static class TestApp
 
     /// <summary>Fetches the Dataset with the client the running app would use, with its real HttpClient setup.</summary>
     public static Task<IReadOnlyList<InventoryRecord>> FetchDataset(WebApplicationFactory<Program> app) =>
-        app.Services.GetRequiredService<IInventoryApiClient>().FetchDatasetAsync(CancellationToken.None);
+        app.Services.GetRequiredService<InventoryApiClient>().FetchDatasetAsync(CancellationToken.None);
 }

@@ -4,9 +4,10 @@ namespace InventoryAggregation.Api.Controllers;
 
 [ApiController]
 [Route("api/inventory")]
-public class InventoryController(InventorySummaryService summaryService) : ControllerBase
+public class InventoryController(InventoryApiClient inventoryApi) : ControllerBase
 {
+    /// <summary>Fetches the Dataset, then reports it as one Category Summary per category.</summary>
     [HttpGet("summary")]
-    public Task<InventorySummary> GetSummary(CancellationToken cancellationToken) =>
-        summaryService.GetSummaryAsync(cancellationToken);
+    public async Task<InventorySummary> GetSummary(CancellationToken cancellationToken) =>
+        new(InventoryAggregator.Aggregate(await inventoryApi.FetchDatasetAsync(cancellationToken)));
 }

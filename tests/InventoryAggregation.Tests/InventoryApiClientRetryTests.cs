@@ -86,7 +86,7 @@ public class InventoryApiClientRetryTests
             .RespondsWith(OneRecordPage);
         await using var app = TestApp.Create(inventoryApi: inventoryApi);
         // Resolved before the stopwatch starts, so the app's start-up cannot count as the wait.
-        var client = app.Services.GetRequiredService<IInventoryApiClient>();
+        var client = app.Services.GetRequiredService<InventoryApiClient>();
 
         var stopwatch = Stopwatch.StartNew();
         var records = await client.FetchDatasetAsync(CancellationToken.None);
