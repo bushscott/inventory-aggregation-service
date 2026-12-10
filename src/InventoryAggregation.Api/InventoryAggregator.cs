@@ -1,14 +1,14 @@
 namespace InventoryAggregation.Api;
 
 /// <summary>Turns records into one Category Summary per category. No HTTP, no state.</summary>
-public sealed class InventoryAggregator
+public static class InventoryAggregator
 {
     /// <summary>
     /// Groups the available records by category. Categories and their records keep the order the
     /// records arrived in.
     /// </summary>
     /// <exception cref="InvalidDatasetException">A record has an Unknown Category.</exception>
-    public IReadOnlyList<CategorySummary> Aggregate(IEnumerable<InventoryRecord> records) =>
+    public static IReadOnlyList<CategorySummary> Aggregate(IEnumerable<InventoryRecord> records) =>
         records
             // Match the category before leaving out records with no stock, so an Unknown
             // Category fails the request even on a record that would not be counted.

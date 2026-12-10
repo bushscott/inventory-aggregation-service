@@ -9,8 +9,6 @@ namespace InventoryAggregation.Api;
 /// </summary>
 public sealed class InventorySummaryService(
     IInventoryApiClient inventoryApi,
-    DatasetValidator validator,
-    InventoryAggregator aggregator,
     IOptions<InventoryApiOptions> options,
     ILogger<InventorySummaryService> logger)
 {
@@ -21,7 +19,7 @@ public sealed class InventorySummaryService(
         var pages = await inventoryApi.FetchAllPagesAsync(cancellationToken);
         stopwatch.Stop();
 
-        var records = validator.Validate(pages, options.Value.PageSize);
+        var records = DatasetValidator.Validate(pages, options.Value.PageSize);
 
         // Validation passed, so every record received beyond the unique ones was an identical copy.
         var recordsReceived = pages.Sum(page => page.Records.Count);
@@ -29,6 +27,6 @@ public sealed class InventorySummaryService(
             "Fetched the dataset from the Inventory API. Pages: {PageCount}, unique records: {UniqueRecordCount}, repeated records removed: {RepeatedRecordCount}, time taken: {ElapsedMilliseconds} ms.",
             pages.Count, records.Count, recordsReceived - records.Count, stopwatch.ElapsedMilliseconds);
 
-        return new InventorySummary(aggregator.Aggregate(records));
+        return new InventorySummary(InventoryAggregator.Aggregate(records));
     }
 }

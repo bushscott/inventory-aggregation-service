@@ -7,12 +7,10 @@ public class DatasetValidatorTests
     /// <summary>Small, so a test can show a full page, a short page and a page holding one extra.</summary>
     private const int RequestedPageSize = 2;
 
-    private readonly DatasetValidator validator = new();
-
     [Fact]
     public void ReturnsTheRecordsFromEveryPageInArrivalOrder()
     {
-        var records = validator.Validate(
+        var records = DatasetValidator.Validate(
         [
             Page(1, totalPages: 2, totalRecords: 3, [Record(1002), Record(1001)]),
             Page(2, totalPages: 2, totalRecords: 3, [Record(1003)]),
@@ -24,7 +22,7 @@ public class DatasetValidatorTests
     [Fact]
     public void KeepsARepeatedRecordWithIdenticalCopiesOnceWhereItFirstArrived()
     {
-        var records = validator.Validate(
+        var records = DatasetValidator.Validate(
         [
             Page(1, totalPages: 2, totalRecords: 3, [Record(1001, name: "Tent"), Record(1002)]),
             Page(2, totalPages: 2, totalRecords: 3, [Record(1003), Record(1001, name: "Tent")]),
@@ -47,7 +45,7 @@ public class DatasetValidatorTests
     [MemberData(nameof(CopiesThatDifferInOneField))]
     public void FailsNamingARepeatedRecordWhoseCopiesDiffer(InventoryRecord differingCopy)
     {
-        var error = Assert.Throws<InvalidDatasetException>(() => validator.Validate(
+        var error = Assert.Throws<InvalidDatasetException>(() => DatasetValidator.Validate(
         [
             Page(1, totalPages: 2, totalRecords: 2, [Record(1001), Record(1002)]),
             Page(2, totalPages: 2, totalRecords: 2, [differingCopy]),
@@ -59,7 +57,7 @@ public class DatasetValidatorTests
     [Fact]
     public void FailsNamingARecordWithANegativePrice()
     {
-        var error = Assert.Throws<InvalidDatasetException>(() => validator.Validate(
+        var error = Assert.Throws<InvalidDatasetException>(() => DatasetValidator.Validate(
         [
             Page(1, totalPages: 1, totalRecords: 2, [Record(1001), Record(1002, price: -0.01m)]),
         ], RequestedPageSize));
@@ -70,7 +68,7 @@ public class DatasetValidatorTests
     [Fact]
     public void FailsWhenAPageReportsADifferentPageNumber()
     {
-        var error = Assert.Throws<InvalidDatasetException>(() => validator.Validate(
+        var error = Assert.Throws<InvalidDatasetException>(() => DatasetValidator.Validate(
         [
             Page(1, totalPages: 2, totalRecords: 3, [Record(1001), Record(1002)]),
             Page(3, totalPages: 2, totalRecords: 3, [Record(1003)]),
@@ -82,7 +80,7 @@ public class DatasetValidatorTests
     [Fact]
     public void FailsWhenAPageReportsADifferentPageSize()
     {
-        var error = Assert.Throws<InvalidDatasetException>(() => validator.Validate(
+        var error = Assert.Throws<InvalidDatasetException>(() => DatasetValidator.Validate(
         [
             Page(1, totalPages: 2, totalRecords: 3, [Record(1001), Record(1002)]),
             Page(2, totalPages: 2, totalRecords: 3, [Record(1003)], pageSize: 3),
@@ -94,7 +92,7 @@ public class DatasetValidatorTests
     [Fact]
     public void FailsWhenTotalPagesDifferBetweenPages()
     {
-        var error = Assert.Throws<InvalidDatasetException>(() => validator.Validate(
+        var error = Assert.Throws<InvalidDatasetException>(() => DatasetValidator.Validate(
         [
             Page(1, totalPages: 2, totalRecords: 3, [Record(1001), Record(1002)]),
             Page(2, totalPages: 3, totalRecords: 3, [Record(1003)]),
@@ -106,7 +104,7 @@ public class DatasetValidatorTests
     [Fact]
     public void FailsWhenTotalRecordsDifferBetweenPages()
     {
-        var error = Assert.Throws<InvalidDatasetException>(() => validator.Validate(
+        var error = Assert.Throws<InvalidDatasetException>(() => DatasetValidator.Validate(
         [
             Page(1, totalPages: 2, totalRecords: 3, [Record(1001), Record(1002)]),
             Page(2, totalPages: 2, totalRecords: 4, [Record(1003)]),
@@ -120,7 +118,7 @@ public class DatasetValidatorTests
     [InlineData(1)]
     public void FailsWhenTheNumberOfPagesFetchedDiffersFromTotalPages(int totalPages)
     {
-        var error = Assert.Throws<InvalidDatasetException>(() => validator.Validate(
+        var error = Assert.Throws<InvalidDatasetException>(() => DatasetValidator.Validate(
         [
             Page(1, totalPages, totalRecords: 3, [Record(1001), Record(1002)]),
             Page(2, totalPages, totalRecords: 3, [Record(1003)]),
@@ -137,7 +135,7 @@ public class DatasetValidatorTests
     [InlineData(2)]
     public void FailsWhenTheNumberOfUniqueRecordsDiffersFromTotalRecords(int totalRecords)
     {
-        var error = Assert.Throws<InvalidDatasetException>(() => validator.Validate(
+        var error = Assert.Throws<InvalidDatasetException>(() => DatasetValidator.Validate(
         [
             Page(1, totalPages: 2, totalRecords, [Record(1001), Record(1002)]),
             Page(2, totalPages: 2, totalRecords, [Record(1002), Record(1003)]),
@@ -151,7 +149,7 @@ public class DatasetValidatorTests
     [Fact]
     public void AcceptsANegativeQuantityABlankOrMissingNameAndAMissingLastUpdatedTime()
     {
-        var records = validator.Validate(
+        var records = DatasetValidator.Validate(
         [
             Page(1, totalPages: 3, totalRecords: 5, [Record(1001, quantity: -1), Record(1002, name: "")]),
             Page(2, totalPages: 3, totalRecords: 5, [Record(1003, name: "   "), Record(1004, name: null)]),
@@ -166,7 +164,7 @@ public class DatasetValidatorTests
     {
         // As the Inventory API does: page 2 starts with a copy of page 1's last record, so it holds
         // one more than the page size, and the last page holds fewer.
-        var records = validator.Validate(
+        var records = DatasetValidator.Validate(
         [
             Page(1, totalPages: 3, totalRecords: 5, [Record(1001), Record(1002)]),
             Page(2, totalPages: 3, totalRecords: 5, [Record(1002), Record(1003), Record(1004)]),

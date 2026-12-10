@@ -4,7 +4,7 @@ namespace InventoryAggregation.Api;
 /// Checks that the fetched pages make a complete, consistent Dataset, and removes Repeated
 /// Records. No HTTP, no state.
 /// </summary>
-public sealed class DatasetValidator
+public static class DatasetValidator
 {
     /// <summary>
     /// Returns the unique records in the order they arrived. A Repeated Record keeps the position
@@ -15,7 +15,7 @@ public sealed class DatasetValidator
     /// <exception cref="InvalidDatasetException">
     /// A check fails. The message says what was expected and what arrived.
     /// </exception>
-    public IReadOnlyList<InventoryRecord> Validate(IReadOnlyList<InventoryPage> pages, int requestedPageSize)
+    public static IReadOnlyList<InventoryRecord> Validate(IReadOnlyList<InventoryPage> pages, int requestedPageSize)
     {
         CheckEachPage(pages, requestedPageSize);
 
