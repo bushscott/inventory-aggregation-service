@@ -326,8 +326,9 @@ decisions that most shape the result, each explained in the sections below:
 - **Microsoft's standard resilience handler**, `AddStandardResilienceHandler()` from
   `Microsoft.Extensions.Http.Resilience` 10.11.1 (the latest 10.x, matching .NET 10, and
   built on Polly 8). It is one line and supported by Microsoft. Its defaults already do what
-  this service needs, so they are unchanged apart from the log level (below). This is what
-  it does, with the defaults printed from the library's options object:
+  this service needs, so they are unchanged apart from the log level and, while debugging,
+  the timeouts (both below). This is what it does, with the defaults printed from the
+  library's options object:
   - **Retries temporary failures.** A 5xx, a 408, a 429, a connection failure and a
     timed-out attempt are retried up to 3 times, so 4 attempts in all.
   - **Fails fast on the rest.** Other 4xx responses, such as a 400 or a 401, are not
@@ -358,6 +359,19 @@ decisions that most shape the result, each explained in the sections below:
   the response headers. A body that stalls after the headers arrive is stopped by
   `HttpClient`'s 100-second timeout. That arrives as a different exception, so the client
   catches it too.
+- **No timeouts while debugging locally.** A breakpoint stops the code but not the clock.
+  When the code resumes, a timeout that was running counts the whole pause as waiting time
+  and fires at once, so the attempt is retried or the request fails as a 503. So when the
+  service runs in Development with a debugger attached, `Program.cs` turns off the handler's
+  two timeouts and `HttpClient`'s, and logs a warning at startup saying so. Retries,
+  `Retry-After` and the backoff are unchanged.
+  - **Why a timeout generator.** Polly applies no timeout when the generator returns
+    `Timeout.InfiniteTimeSpan`. The `Timeout` setting itself cannot be turned off: it is
+    capped at a day, and the circuit breaker's window must be at least double the attempt
+    timeout. A window that long could collect the 100 requests the breaker needs, and every
+    full fetch has one 429 in about 8 requests, above the breaker's 10% limit.
+  - **Why only in Development.** The tests run in the "Testing" environment, so debugging a
+    test keeps the timeouts it relies on, such as a 100-millisecond attempt timeout.
 
 ### Platform, configuration and logging
 
