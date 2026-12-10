@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -12,7 +13,8 @@ namespace InventoryAggregation.Api;
 /// </summary>
 public sealed class InventoryApiClient(
     IHttpClientFactory httpClientFactory,
-    IOptions<InventoryApiOptions> options) : IInventoryApiClient
+    IOptions<InventoryApiOptions> options,
+    ILogger<InventoryApiClient> logger) : IInventoryApiClient
 {
     /// <summary>The name of the <see cref="HttpClient"/> configured for the Inventory API.</summary>
     public const string HttpClientName = "InventoryApi";
@@ -30,17 +32,42 @@ public sealed class InventoryApiClient(
         RespectRequiredConstructorParameters = true,
     };
 
-    public async Task<IReadOnlyList<InventoryPage>> FetchAllPagesAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<InventoryRecord>> FetchDatasetAsync(CancellationToken cancellationToken)
+    {
+        // Read once, so the pages are requested and validated with the same page size.
+        var pageSize = options.Value.PageSize;
+
+        // The time includes any retries, and the wait for the rate limit to reset.
+        var stopwatch = Stopwatch.StartNew();
+        var pages = await FetchAllPagesAsync(pageSize, cancellationToken);
+        stopwatch.Stop();
+
+        var records = DatasetValidator.Validate(pages, pageSize);
+
+        // Validation passed, so every record received beyond the unique ones was an identical copy.
+        var recordsReceived = pages.Sum(page => page.Records.Count);
+        logger.LogInformation(
+            "Fetched the dataset from the Inventory API. Pages: {PageCount}, unique records: {UniqueRecordCount}, repeated records removed: {RepeatedRecordCount}, time taken: {ElapsedMilliseconds} ms.",
+            pages.Count, records.Count, recordsReceived - records.Count, stopwatch.ElapsedMilliseconds);
+
+        return records;
+    }
+
+    /// <summary>
+    /// Fetches every page, one after another, from page 1 up to the page count that page 1
+    /// reports. Any page that fails fails the whole fetch.
+    /// </summary>
+    private async Task<IReadOnlyList<InventoryPage>> FetchAllPagesAsync(int pageSize, CancellationToken cancellationToken)
     {
         var httpClient = httpClientFactory.CreateClient(HttpClientName);
 
         // Page 1 says how many pages there are. The rest follow one at a time; the resilience
         // handler waits out the rate limit when the requests exceed it.
-        var firstPage = await FetchPageAsync(httpClient, pageNumber: 1, cancellationToken);
+        var firstPage = await FetchPageAsync(httpClient, pageNumber: 1, pageSize, cancellationToken);
         var pages = new List<InventoryPage> { firstPage };
         for (var pageNumber = 2; pageNumber <= firstPage.TotalPages; pageNumber++)
         {
-            pages.Add(await FetchPageAsync(httpClient, pageNumber, cancellationToken));
+            pages.Add(await FetchPageAsync(httpClient, pageNumber, pageSize, cancellationToken));
         }
 
         return pages;
@@ -50,11 +77,9 @@ public sealed class InventoryApiClient(
     /// Fetches one page. Every way the request can fail becomes one of our two exceptions, with
     /// the lower-level exception kept as the inner exception.
     /// </summary>
-    private async Task<InventoryPage> FetchPageAsync(
-        HttpClient httpClient, int pageNumber, CancellationToken cancellationToken)
+    private static async Task<InventoryPage> FetchPageAsync(
+        HttpClient httpClient, int pageNumber, int pageSize, CancellationToken cancellationToken)
     {
-        var pageSize = options.Value.PageSize;
-
         InventoryPage? page;
         try
         {

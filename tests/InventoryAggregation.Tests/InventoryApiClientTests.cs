@@ -16,7 +16,7 @@ public class InventoryApiClientTests
         var inventoryApi = new FakeInventoryApi().RespondsWith(EmptyPage);
         await using var app = TestApp.Create(inventoryApi: inventoryApi);
 
-        await TestApp.FetchAllPages(app);
+        await TestApp.FetchDataset(app);
 
         Assert.Single(inventoryApi.Requests);
     }
@@ -30,7 +30,7 @@ public class InventoryApiClientTests
             .RespondsWith(PageWithOneRecord(page: 3, totalPages: 3, recordId: 1003));
         await using var app = TestApp.Create(pageSize: 10, inventoryApi: inventoryApi);
 
-        var pages = await TestApp.FetchAllPages(app);
+        var records = await TestApp.FetchDataset(app);
 
         Assert.Equal(
             [
@@ -39,7 +39,36 @@ public class InventoryApiClientTests
                 "http://inventory-api.test/api/records?page=3&pageSize=10",
             ],
             inventoryApi.Requests.Select(request => request.RequestUri?.ToString()));
-        Assert.Equal([1001, 1002, 1003], pages.SelectMany(page => page.Records).Select(record => record.Id));
+        Assert.Equal([1001, 1002, 1003], records.Select(record => record.Id));
+    }
+
+    [Fact]
+    public async Task ReturnsTheDatasetKeepingARepeatedRecordOnce()
+    {
+        // As the real Inventory API does, page 2 starts with a copy of page 1's last record.
+        var inventoryApi = new FakeInventoryApi()
+            .RespondsWith("""
+                {
+                  "page": 1, "pageSize": 1, "totalPages": 2, "totalRecords": 2,
+                  "records": [
+                    { "id": 1001, "name": "Tent", "category": "Outdoor", "price": 80.00, "quantity": 1, "lastUpdated": null }
+                  ]
+                }
+                """)
+            .RespondsWith("""
+                {
+                  "page": 2, "pageSize": 1, "totalPages": 2, "totalRecords": 2,
+                  "records": [
+                    { "id": 1001, "name": "Tent", "category": "Outdoor", "price": 80.00, "quantity": 1, "lastUpdated": null },
+                    { "id": 1002, "name": "Kayak", "category": "Outdoor", "price": 300.00, "quantity": 2, "lastUpdated": null }
+                  ]
+                }
+                """);
+        await using var app = TestApp.Create(pageSize: 1, inventoryApi: inventoryApi);
+
+        var records = await TestApp.FetchDataset(app);
+
+        Assert.Equal([1001, 1002], records.Select(record => record.Id));
     }
 
     [Fact]
@@ -53,7 +82,7 @@ public class InventoryApiClientTests
             .RespondsWith(PageWithOneRecord(page: 3, totalPages: 3, recordId: 1003));
         await using var app = TestApp.Create(pageSize: 10, inventoryApi: inventoryApi);
 
-        var pages = await TestApp.FetchAllPages(app);
+        var records = await TestApp.FetchDataset(app);
 
         Assert.Equal(
             [
@@ -63,7 +92,7 @@ public class InventoryApiClientTests
                 "http://inventory-api.test/api/records?page=3&pageSize=10",
             ],
             inventoryApi.Requests.Select(request => request.RequestUri?.ToString()));
-        Assert.Equal([1001, 1002, 1003], pages.SelectMany(page => page.Records).Select(record => record.Id));
+        Assert.Equal([1001, 1002, 1003], records.Select(record => record.Id));
     }
 
     [Fact]
@@ -72,7 +101,7 @@ public class InventoryApiClientTests
         var inventoryApi = new FakeInventoryApi().RespondsWith(EmptyPage);
         await using var app = TestApp.Create(pageSize: null, inventoryApi: inventoryApi);
 
-        await TestApp.FetchAllPages(app);
+        await TestApp.FetchDataset(app);
 
         var request = Assert.Single(inventoryApi.Requests);
         Assert.Equal("http://inventory-api.test/api/records?page=1&pageSize=25", request.RequestUri?.ToString());
@@ -84,7 +113,7 @@ public class InventoryApiClientTests
         var inventoryApi = new FakeInventoryApi().RespondsWith(EmptyPage);
         await using var app = TestApp.Create(apiKey: "secret-key-123", inventoryApi: inventoryApi);
 
-        await TestApp.FetchAllPages(app);
+        await TestApp.FetchDataset(app);
 
         var request = Assert.Single(inventoryApi.Requests);
         Assert.Equal(["secret-key-123"], request.Headers.GetValues("X-Api-Key"));
@@ -104,7 +133,7 @@ public class InventoryApiClientTests
             """);
         await using var app = TestApp.Create(inventoryApi: inventoryApi);
 
-        var pages = await TestApp.FetchAllPages(app);
+        var records = await TestApp.FetchDataset(app);
 
         Assert.Equal(
             [
@@ -112,7 +141,7 @@ public class InventoryApiClientTests
                     new DateTimeOffset(2026, 9, 18, 21, 2, 0, TimeSpan.Zero)),
                 new InventoryRecord(1002, Name: null, "Toys", 4.5m, 0, LastUpdated: null),
             ],
-            Assert.Single(pages).Records);
+            records);
     }
 
     [Theory]
@@ -126,7 +155,7 @@ public class InventoryApiClientTests
         var inventoryApi = new FakeInventoryApi().RespondsWith(body);
         await using var app = TestApp.Create(inventoryApi: inventoryApi);
 
-        var error = await Assert.ThrowsAsync<InvalidDatasetException>(() => TestApp.FetchAllPages(app));
+        var error = await Assert.ThrowsAsync<InvalidDatasetException>(() => TestApp.FetchDataset(app));
 
         Assert.Equal($"The Inventory API's page 1 has null at {location}.", error.Message);
     }
@@ -149,7 +178,7 @@ public class InventoryApiClientTests
         var inventoryApi = new FakeInventoryApi().RespondsWith(body);
         await using var app = TestApp.Create(inventoryApi: inventoryApi);
 
-        var error = await Assert.ThrowsAsync<InvalidDatasetException>(() => TestApp.FetchAllPages(app));
+        var error = await Assert.ThrowsAsync<InvalidDatasetException>(() => TestApp.FetchDataset(app));
 
         Assert.Equal($"The Inventory API's page 1 could not be read at {location}.", error.Message);
         Assert.IsType<JsonException>(error.InnerException);

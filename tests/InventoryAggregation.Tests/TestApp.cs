@@ -76,7 +76,7 @@ internal static class TestApp
             }
         });
 
-    /// <summary>Calls the client the running app would use, with its real HttpClient setup.</summary>
-    public static Task<IReadOnlyList<InventoryPage>> FetchAllPages(WebApplicationFactory<Program> app) =>
-        app.Services.GetRequiredService<IInventoryApiClient>().FetchAllPagesAsync(CancellationToken.None);
+    /// <summary>Fetches the Dataset with the client the running app would use, with its real HttpClient setup.</summary>
+    public static Task<IReadOnlyList<InventoryRecord>> FetchDataset(WebApplicationFactory<Program> app) =>
+        app.Services.GetRequiredService<IInventoryApiClient>().FetchDatasetAsync(CancellationToken.None);
 }

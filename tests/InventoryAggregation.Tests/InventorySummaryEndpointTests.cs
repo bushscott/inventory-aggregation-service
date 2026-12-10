@@ -168,8 +168,8 @@ public class InventorySummaryEndpointTests
         var response = await client.GetAsync("/api/inventory/summary");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        // The resilience library logs during a fetch too, so pick this service's entry by its logger.
-        var entry = Assert.Single(logs.Entries, entry => entry.LoggerName == typeof(InventorySummaryService).FullName);
+        // The resilience library logs during a fetch too, so pick the client's entry by its logger.
+        var entry = Assert.Single(logs.Entries, entry => entry.LoggerName == typeof(InventoryApiClient).FullName);
         Assert.Equal(LogLevel.Information, entry.Level);
         Assert.Matches(
             @"^Fetched the dataset from the Inventory API\. Pages: 2, unique records: 2, repeated records removed: 1, time taken: \d+ ms\.$",

@@ -4,8 +4,9 @@ namespace InventoryAggregation.Api;
 public interface IInventoryApiClient
 {
     /// <summary>
-    /// Fetches every page of records, one after another, from page 1 up to the page count that
-    /// page 1 reports. Any page that fails fails the whole fetch.
+    /// Fetches the Dataset: every page, checked by <see cref="DatasetValidator"/>. Returns the
+    /// unique records in the order they arrived. Any page that fails, or any failed check, fails
+    /// the whole fetch.
     /// </summary>
-    Task<IReadOnlyList<InventoryPage>> FetchAllPagesAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<InventoryRecord>> FetchDatasetAsync(CancellationToken cancellationToken);
 }
