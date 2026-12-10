@@ -35,6 +35,13 @@ public sealed class InventoryApiClient(
     /// unique records in the order they arrived. Any page that fails, or any failed check, fails
     /// the whole fetch.
     /// </summary>
+    /// <exception cref="InventoryApiUnavailableException">
+    /// The Inventory API could not be reached, timed out or answered with an error status, even
+    /// after retries.
+    /// </exception>
+    /// <exception cref="InvalidDatasetException">
+    /// A page could not be read, or the Dataset failed a check.
+    /// </exception>
     public async Task<IReadOnlyList<InventoryRecord>> FetchDatasetAsync(CancellationToken cancellationToken)
     {
         // Read once, so the pages are requested and validated with the same page size.
